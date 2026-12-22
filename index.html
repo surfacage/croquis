@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paint prompt</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#3a3c3d,#161718);--panel:light-dark(#ffffff,#232526);--ink:light-dark(#191a1b,#f1f1ef);--soft:light-dark(#5a5d5f,#b3b6b8);--line:light-dark(#d5d7d8,#44484a);--red:light-dark(#c9301a,#ff7a5f);--onred:light-dark(#fff,#1b0f0c)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.45 "Familjen Grotesk",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:6px;border:1.5px solid var(--line);background:none;padding:0 16px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+h1{font-size:32px;line-height:1.05;margin:0}
+h2{font-size:18px;margin:0}
+p{margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+#stage{display:flex;flex-direction:column;gap:14px;padding:24px;color:#f1f1ef;height:100vh;position:sticky;top:0}
+#frame{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+#frame canvas,#frame img{max-width:100%;max-height:100%;position:absolute;inset:0;margin:auto;box-shadow:0 10px 40px #0007}
+#frame.busy canvas,#frame.busy img{opacity:.35}
+#msg{position:relative;max-width:34ch;text-align:center;font-size:20px;background:#161718d9;padding:12px 18px;border-radius:6px}
+#cap{display:flex;gap:4px 20px;flex-wrap:wrap;justify-content:space-between;font-size:15px;min-height:46px}
+#cap strong{display:block;font-size:18px}
+#cap a{color:inherit}
+@media(max-width:860px){#stage{height:auto;position:static;padding:16px}#frame{flex:none;height:62vh}}
+
+aside{background:var(--panel);padding:28px 24px;display:flex;flex-direction:column;gap:28px}
+section,form{display:grid;gap:12px}
+label{font-weight:600}
+#key{flex:1;height:44px;border:1.5px solid var(--soft);border-radius:6px;background:none;padding:0 12px}
+#word{width:100%;height:48px;border:1.5px solid var(--soft);border-radius:6px;background:none;padding:0 14px;font-size:18px}
+.row{display:flex;gap:8px;align-items:center}
+.go{background:var(--red);color:var(--onred);border-color:var(--red);flex:1;min-height:52px;font-size:18px}
+#back{min-height:52px}
+.hint{color:var(--soft);font-size:15px}
+
+#meds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.med{padding:0;overflow:hidden;text-align:left;display:grid}
+.med svg{display:block;width:100%;height:58px;opacity:.45;background:#fff}
+.med span{padding:8px 12px;display:grid}
+.med[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.med[aria-pressed=true] svg{opacity:1}
+.med i{font-style:normal;font-weight:400;color:var(--soft)}
+
+.sw{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;padding:0;font-size:18px;text-align:left}
+.sw b{width:50px;height:28px;border-radius:14px;background:var(--soft);position:relative;flex:none}
+.sw b::after{content:"";position:absolute;width:22px;height:22px;top:3px;left:3px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked=true] b{background:var(--red)}
+.sw[aria-checked=true] b::after{left:25px}
+#pbody{display:grid;gap:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr}
+.seg button{border-radius:0;padding:0 8px}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1.5px}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#colors{list-style:none;margin:0;padding:0}
+#colors li{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;min-height:48px}
+#colors i{height:48px}
+#colors li:first-child i{border-radius:6px 6px 0 0}#colors li:last-child i{border-radius:0 0 6px 6px}
+#colors code{font:14px ui-monospace,monospace;color:var(--soft)}
+.step{justify-content:space-between}
+.step button{width:44px;padding:0;font-size:20px}
+.step output{width:24px;text-align:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <div id="frame"><img id="pic" alt="" hidden><canvas id="cv" hidden></canvas><p id="msg" role="status">Finding you something to paint…</p></div>
+    <div id="cap"><p><strong id="todo"></strong><span id="name"></span></p><p id="credit"></p></div>
+  </div>
+  <aside>
+    <h1>Paint prompt</h1>
+    <form id="f">
+      <label for="word">Give me a picture of</label>
+      <input id="word" autocomplete="off" maxlength="40" placeholder="anything">
+      <div class="row"><button class="go">New image</button><button type="button" id="back" disabled>Back</button></div>
+      <p class="hint">One word works best. Leave it empty for a complete surprise.</p>
+    </form>
+    <section>
+      <h2>Photos from</h2>
+      <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button></div>
+      <form id="kf" hidden>
+        <label for="key">Unsplash Access Key</label>
+        <div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false"><button>Save</button></div>
+        <p class="hint" id="kmsg">Use the Access Key, not the Secret Key. It’s saved in this browser only, never in the file.</p>
+      </form>
+      <button id="kchg" hidden>Change or remove key</button>
+    </section>
+    <section>
+      <h2>Mediums on the table</h2>
+      <div id="meds"></div>
+    </section>
+    <section>
+      <button class="sw" id="pal" role="switch" aria-checked="false">Limited palette <b></b></button>
+      <div id="pbody" hidden>
+        <div class="seg" id="src"><button data-s="image">From the image</button><button data-s="random">Surprise me</button></div>
+        <div class="row step"><span>Number of colors</span><div class="row"><button id="less" aria-label="Fewer colors">−</button><output id="n"></output><button id="more" aria-label="More colors">+</button></div></div>
+        <ul id="colors"></ul>
+        <p class="hint" id="white"></p>
+        <button id="reroll">Different colors</button>
+        <button class="sw" id="prev" role="switch" aria-checked="false" style="font-size:16px">Show the image in these colors <b></b></button>
+      </div>
+    </section>
+  </aside>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+// Add a medium: one entry here. art = the little swatch; paint = uses pigment names; white = has opaque white.
+const MEDIUMS=[
+ {id:'watercolor',name:'Watercolor',paint:true,art:'<path d="M8 30Q20 8 52 14T104 11T150 26Q158 46 122 48T60 47T12 44Z" fill="#2a7fb8" opacity=".45"/><path d="M40 24Q66 14 92 22T132 34Q112 46 78 41T40 24Z" fill="#175a9c" opacity=".4"/><path d="M8 30Q20 8 52 14T104 11T150 26Q158 46 122 48T60 47T12 44Z" fill="none" stroke="#175a9c" stroke-width="1.2" opacity=".55"/>'},
+ {id:'gouache',name:'Gouache',paint:true,white:true,art:'<path d="M10 13L146 9L152 28L144 31L150 48L14 50L18 34L8 31Z" fill="#e0a021"/><path d="M52 26L150 23L148 38L56 41Z" fill="#c4472b"/>'},
+ {id:'pencil',name:'Colored pencil',art:'<g stroke-linecap="round" fill="none">'+Array.from({length:22},(_,i)=>`<path d="M${10+i*6} 50L${22+i*6} ${9+i%3*2}" stroke="#3c7a3f" stroke-width="2.2" opacity=".75"/>`).join('')+Array.from({length:12},(_,i)=>`<path d="M${64+i*7} ${12+i%2*2}L${70+i*7} 48" stroke="#7a3f86" stroke-width="1.8" opacity=".7"/>`).join('')+'</g>'},
+ {id:'marker',name:'Marker',art:'<g stroke="#d6336c" stroke-width="16" opacity=".6"><path d="M10 17H128"/><path d="M22 30H150"/><path d="M12 43H138"/></g>'}
+];
+// [paint name, plain name, hex]
+const PIGMENTS=[['Lemon yellow','Lemon','#f4e04d'],['Cadmium yellow','Yellow','#f7b718'],['Naples yellow','Cream','#f0d9a0'],['Yellow ochre','Ochre','#c98f2f'],['Raw sienna','Tan','#b5793a'],['Cadmium orange','Orange','#ee7624'],['Burnt sienna','Rust brown','#96482a'],['Cadmium red','Red','#d8301f'],['Alizarin crimson','Crimson','#8f1d35'],['Quinacridone rose','Rose pink','#cf3a73'],['Potter\'s pink','Dusty pink','#c79a94'],['Dioxazine violet','Violet','#4b2a72'],['Cobalt violet','Lilac','#9a6bb0'],['Ultramarine','Deep blue','#27389a'],['Cobalt blue','Blue','#2c62b5'],['Cerulean','Sky blue','#4c9fd0'],['Verditer blue','Slate blue','#6d90a0'],['Prussian blue','Navy','#12364f'],['Cobalt teal','Turquoise','#2fa9a3'],['Viridian','Emerald','#1c7a5c'],['Sap green','Leaf green','#54762a'],['Olive green','Olive','#7d7c36'],['Terre verte','Sage','#8ea081'],['Raw umber','Dark brown','#6b5137'],['Sepia','Brown black','#3b2c24'],['Payne\'s gray','Blue gray','#46535f'],['Davy\'s gray','Mid gray','#7f827c'],['Buff titanium','Light beige','#ddd2bd'],['Pale gray','Light gray','#c3c9cc'],['Ivory black','Black','#1d1c1c']];
+const WORDS='harbor orchid lighthouse fox teapot waterfall market owl bicycle pumpkin cottage mushroom horse lemon canyon tram poppy heron staircase windmill cactus sailboat bridge tulip frog violin alley glacier peacock bakery cat pear forest beach butterfly castle tomato cow island door'.split(' ');
+
+const S={meds:['watercolor'],pal:false,src:'image',n:4,prev:false,word:'',lib:'commons'};
+try{Object.assign(S,JSON.parse(localStorage.paintPrompt||'{}'))}catch{}
+let key='';try{key=localStorage.paintPromptKey||''}catch{}
+const save=()=>{try{localStorage.paintPrompt=JSON.stringify(S)}catch{}};
+
+// --- colour maths ---
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+const lab=c=>{const[r,g,b]=c.map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+ const f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116,x=f((.4124*r+.3576*g+.1805*b)/.9505),y=f(.2126*r+.7152*g+.0722*b),z=f((.0193*r+.1192*g+.9505*b)/1.089);
+ return[116*y-16,500*(x-y),200*(y-z)]};
+const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+const PL=PIGMENTS.map(p=>({p,hex:p[2],lab:lab(rgb(p[2]))}));
+
+function fromImage(n){
+ const w=120,h=Math.max(1,Math.round(w*cur.img.naturalHeight/cur.img.naturalWidth)),c=Object.assign(document.createElement('canvas'),{width:w,height:h}),x=c.getContext('2d');
+ x.drawImage(cur.img,0,0,w,h);
+ const d=x.getImageData(0,0,w,h).data,bins=new Map();
+ for(let i=0;i<d.length;i+=4){const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|d[i+2]>>4,b=bins.get(k)||[0,0,0,0];b[0]+=d[i];b[1]+=d[i+1];b[2]+=d[i+2];b[3]++;bins.set(k,b)}
+ const pts=[...bins.values()].map(b=>{const c=[b[0]/b[3],b[1]/b[3],b[2]/b[3]];return{c,l:lab(c),w:b[3]}});
+ // start from the commonest colour, then the ones that stand out, so small accents survive
+ const ctr=[pts.reduce((a,b)=>b.w>a.w?b:a)];
+ while(ctr.length<Math.min(n,pts.length))ctr.push(pts.reduce((a,p)=>{const s=p.w**.4*Math.min(...ctr.map(q=>d2(p.l,q.l)));return s>a.s?{s,p}:a},{s:-1}).p);
+ let cs=ctr.map(p=>({c:p.c,l:p.l}));
+ for(let k=0;k<6;k++){const acc=cs.map(()=>[0,0,0,0]);
+  for(const p of pts){let b=0,m=1e9;cs.forEach((q,i)=>{const e=d2(p.l,q.l);if(e<m){m=e;b=i}});const a=acc[b];for(let j=0;j<3;j++)a[j]+=p.c[j]*p.w;a[3]+=p.w}
+  cs=cs.map((q,i)=>{const a=acc[i];if(!a[3])return q;const c=[a[0]/a[3],a[1]/a[3],a[2]/a[3]];return{c,l:lab(c)}})}
+ const used=new Set();
+ return cs.map(q=>{const m=PL.filter(p=>!used.has(p)).reduce((a,b)=>d2(b.lab,q.l)<d2(a.lab,q.l)?b:a);used.add(m);return{hex:hex(q.c),lab:q.l,p:m.p,near:true}}).sort((a,b)=>b.lab[0]-a.lab[0]);
+}
+function randomPalette(n){ // always a dark, a warm and a cool, so it can still be mixed from
+ const out=[],pick=f=>{const o=PL.filter(p=>!out.includes(p)&&f(p.lab)&&out.every(q=>d2(q.lab,p.lab)>500));if(o.length)out.push(o[Math.random()*o.length|0])};
+ pick(l=>l[0]<38);pick(l=>l[2]>25&&l[0]>45);if(n>2)pick(l=>l[2]<-5&&l[0]>35||l[1]<-20);while(out.length<n){const k=out.length;pick(()=>true);if(out.length===k)break}
+ return out.slice(0,n).sort((a,b)=>b.lab[0]-a.lab[0]);
+}
+
+// --- pictures: Wikimedia Commons, reviewed "quality images" first ---
+let blocked=false;addEventListener('securitypolicyviolation',e=>{if(/connect|img/.test(e.effectiveDirective))blocked=true});
+const pools={},hist=[];let cur=null,job=0,colors=[];
+const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().replace(/\s+/g,' ');
+async function search(word,quality){
+ const q=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',generator:'search',gsrnamespace:'6',gsrlimit:'50',
+  gsrsearch:`filetype:bitmap ${quality?'haswbstatement:P6731=Q63348069 ':''}${word}`,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:'1280',iiextmetadatafilter:'Artist|LicenseShortName'});
+ const r=await fetch('https://commons.wikimedia.org/w/api.php?'+q);
+ if(!r.ok)throw Error(r.status===429?'busy':'net');
+ const j=await r.json();
+ return(j.query?.pages||[]).filter(p=>p.imageinfo?.[0]?.thumburl&&/\.(jpe?g|png)$/i.test(p.title)).map(p=>{const i=p.imageinfo[0],r=i.width/i.height;
+  return{ratio:r,w:i.width,url:i.thumburl,page:i.descriptionurl,title:p.title.replace(/^File:|\.\w+$/g,'').replace(/_/g,' '),by:plain(i.extmetadata?.Artist?.value).slice(0,60),lic:plain(i.extmetadata?.LicenseShortName?.value)}})
+  .filter(p=>p.w>=800&&p.ratio>.45&&p.ratio<2.4);
+}
+// Unsplash: one request brings 30 photos, so the hourly limit (50 for a new app) goes a long way
+async function unsplash(word){
+ const r=await fetch('https://api.unsplash.com/photos/random?'+new URLSearchParams({query:word,count:'30',content_filter:'high'}),{headers:{Authorization:'Client-ID '+key,'Accept-Version':'v1'}});
+ if(r.status===404)return[];
+ if(!r.ok)throw Error(r.status===401?'key':r.status===403||r.status===429?'limit':'net');
+ const utm='?utm_source=paint_prompt&utm_medium=referral',link=u=>/^https:\/\//.test(u)?u+utm:'https://unsplash.com/'+utm;
+ return(await r.json()).filter(p=>p.urls?.raw).map(p=>({url:p.urls.raw+(p.urls.raw.includes('?')?'&':'?')+'w=1600&q=80&fm=jpg&fit=max',page:link(p.links?.html),title:p.alt_description||p.description||'',by:p.user?.name||'Unknown',byUrl:link(p.user?.links?.html),lib:'unsplash'}));
+}
+async function next(word){
+ const k=S.lib+':'+word.toLowerCase();
+ if(!pools[k]?.length){
+  let l=S.lib==='unsplash'?await unsplash(word):await search(word,true);
+  if(S.lib==='commons'&&l.length<8)l=l.concat((await search(word,false)).filter(a=>!l.some(b=>b.page===a.page)));
+  for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}
+  pools[k]=l;
+ }
+ return pools[k].pop();
+}
+const loadImg=(url,cors)=>new Promise((ok,no)=>{const i=new Image;if(cors)i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=()=>no(Error('img'));i.src=url});
+const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+
+async function newImage(){
+ if(S.lib==='unsplash'&&!key){$('kf').hidden=false;$('key').focus();if(!cur)say('Paste your Unsplash Access Key to start.');return}
+ const me=++job,typed=$('word').value.trim(),word=typed||WORDS[Math.random()*WORDS.length|0];
+ S.word=typed;save();$('frame').classList.add('busy');say(typed?`Looking for “${typed}”…`:'Finding you something to paint…');
+ try{
+  let p,img,readable;
+  for(let t=0;t<3&&!img;t++){ // a photo that won't load is skipped
+   p=await next(word);if(me!==job)return;
+   if(!p&&!t){$('frame').classList.remove('busy');return say(`No photos found for “${word}”. Try a simpler word.`)}
+   if(!p)break;
+   readable=true;
+   try{img=await loadImg(p.url,true)}catch{readable=false;img=await loadImg(p.url).catch(()=>null)}
+  }
+  if(!img)throw Error('img');
+  if(me!==job)return;
+  if(cur)hist.push(cur);cur={...p,word,img,readable};show();
+ }catch(e){if(me!==job)return;$('frame').classList.remove('busy');
+  await new Promise(k=>setTimeout(k,50));
+  if(e.message==='key'){$('kf').hidden=false;$('kchg').hidden=true}
+  say(e.message==='key'?'Unsplash didn’t accept that key. Check that you copied the Access Key, not the Secret Key.':e.message==='limit'?'Unsplash’s hourly limit is used up. Try again later, or switch to Wikimedia.':blocked||self!==top?'This preview blocks outside photos. Download the file, then open it in Chrome, Edge, Firefox or Safari.':e.message==='img'?'Found photos, but they wouldn’t load. Wait a few seconds and press New image.':e.message==='busy'?'The photo library is busy. Wait a few seconds and try again.':'Couldn’t reach '+(S.lib==='unsplash'?'api.unsplash.com':'commons.wikimedia.org')+'. Check your connection, and any ad or privacy blocker, then try again.')}
+}
+function show(){
+ $('frame').classList.remove('busy');say('');
+ $('pic').src=cur.img.src;$('pic').alt=cur.title;$('name').textContent=cur.title;
+ const A=(href,t)=>Object.assign(document.createElement('a'),{href,target:'_blank',rel:'noopener',textContent:t});
+ $('credit').replaceChildren(...cur.lib==='unsplash'?['Photo by ',A(cur.byUrl,cur.by),' on ',A(cur.page,'Unsplash')]:[[cur.by&&'Photo: '+cur.by,cur.lic].filter(Boolean).join(', ')+' ',A(cur.page,'Photo page')]);
+ $('back').disabled=!hist.length;
+ if(S.src==='image'||!colors.length)recolor();else render();
+}
+
+// --- palette ---
+function recolor(){
+ const can=cur?.readable;
+ colors=S.src==='image'&&can?fromImage(S.n):S.src==='random'?randomPalette(S.n):[];
+ render();
+}
+function paintPreview(){
+ const on=S.pal&&S.prev&&cur?.readable&&colors.length;
+ $('cv').hidden=!on;$('pic').hidden=!cur||!!on;if(!on)return;
+ const w=Math.min(1280,cur.img.naturalWidth),h=Math.round(w*cur.img.naturalHeight/cur.img.naturalWidth),c=$('cv'),x=c.getContext('2d',{willReadFrequently:true});
+ c.width=w;c.height=h;x.filter='blur(1.5px)';x.drawImage(cur.img,0,0,w,h);x.filter='none';
+ const im=x.getImageData(0,0,w,h),d=im.data,set=[...colors.map(q=>({c:rgb(q.hex),l:q.lab})),{c:[252,251,248],l:lab([252,251,248])}],lut=new Int8Array(32768).fill(-1);
+ for(let i=0;i<d.length;i+=4){const k=(d[i]>>3)<<10|(d[i+1]>>3)<<5|d[i+2]>>3;let b=lut[k];
+  if(b<0){const l=lab([d[i]&248|4,d[i+1]&248|4,d[i+2]&248|4]);let m=1e9;set.forEach((q,j)=>{const e=d2(q.l,l);if(e<m){m=e;b=j}});lut[k]=b}
+  const s=set[b].c;d[i]=s[0];d[i+1]=s[1];d[i+2]=s[2]}
+ x.putImageData(im,0,0);
+}
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+function render(){
+ const on=MEDIUMS.filter(m=>S.meds.includes(m.id)),names=on.map(m=>m.name.toLowerCase()),paint=!on.length||on.some(m=>m.paint);
+ document.querySelectorAll('.med').forEach(b=>{const p=S.meds.includes(b.dataset.m);b.setAttribute('aria-pressed',p);b.querySelector('i').textContent=p?'Added':'Add'});
+ $('todo').textContent=!cur?'':on.length?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${list(names)}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
+ $('pal').setAttribute('aria-checked',S.pal);$('pbody').hidden=!S.pal;$('prev').setAttribute('aria-checked',S.prev);
+ $('src').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.src));
+ $('n').textContent=S.n;$('less').disabled=S.n<=2;$('more').disabled=S.n>=6;$('reroll').hidden=S.src!=='random';
+ $('colors').innerHTML=colors.map(c=>`<li><i style="background:${c.hex}"></i><span>${c.near?'Near ':''}${c.near?c.p[paint?0:1].replace(/^./,x=>paint?x:x.toLowerCase()):c.p[paint?0:1]}</span><code>${c.hex}</code></li>`).join('');
+ $('white').textContent=cur&&!cur.readable&&S.src==='image'?'This photo’s colors can’t be read. Try another image, or Surprise me.':on.some(m=>m.white)?'Plus white gouache for lights and tints.':'Plus the bare paper for white.';
+ paintPreview();
+}
+
+$('meds').innerHTML=MEDIUMS.map(m=>`<button class="med" type="button" data-m="${m.id}"><svg viewBox="0 0 160 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${m.art}</svg><span>${m.name}<i></i></span></button>`).join('');
+$('meds').onclick=e=>{const m=e.target.closest('.med')?.dataset.m;if(!m)return;S.meds=S.meds.includes(m)?S.meds.filter(x=>x!==m):[...S.meds,m];save();render()};
+const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
+$('lib').onclick=e=>{const l=e.target.dataset.l;if(!l||l===S.lib)return;job++;$('frame').classList.remove('busy');if(cur)say('');S.lib=l;save();libUI();newImage()};
+$('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';try{key?localStorage.paintPromptKey=key:localStorage.removeItem('paintPromptKey')}catch{}libUI();if(key)newImage();else $('kmsg').textContent='Key removed. Paste a new one to use Unsplash.'};
+$('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
+libUI();
+$('f').onsubmit=e=>{e.preventDefault();newImage()};
+$('back').onclick=()=>{job++;cur=hist.pop();show()};
+$('pal').onclick=()=>{S.pal=!S.pal;save();render()};
+$('prev').onclick=()=>{S.prev=!S.prev;save();render()};
+$('src').onclick=e=>{const s=e.target.dataset.s;if(s){S.src=s;save();recolor()}};
+$('less').onclick=()=>{S.n--;save();recolor()};
+$('more').onclick=()=>{S.n++;save();recolor()};
+$('reroll').onclick=recolor;
+$('word').value=S.word;render();newImage();
+}
+</script>
+</body>
+</html>
