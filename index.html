@@ -26,8 +26,16 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
 #frame canvas,#frame img{max-width:100%;max-height:100%;position:absolute;inset:0;margin:auto;box-shadow:0 10px 40px #0007}
 #frame.busy canvas,#frame.busy img{opacity:.35}
 #msg{position:relative;max-width:34ch;text-align:center;font-size:20px;background:#161718d9;padding:12px 18px;border-radius:6px}
-#cap{display:flex;gap:4px 20px;flex-wrap:wrap;justify-content:space-between;font-size:15px;min-height:46px}
-#cap strong{display:block;font-size:18px}
+#cap{display:flex;gap:10px 20px;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;font-size:15px;min-height:46px}
+#cap strong{display:block;font-size:22px;line-height:1.2}
+#stage button,#stage select{border-color:#85898b}#stage .go{border-color:var(--red)}
+#timer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#clock{font-size:44px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;min-width:3.1em}
+#timer.done #clock{color:#ff7a5f}
+#timer .go{flex:none;min-width:96px;min-height:44px;font-size:16px}
+#timer label{margin-left:auto}
+#len{font:inherit;color:inherit;background:#242627;height:44px;border:1.5px solid;border-radius:6px;padding:0 10px}
+#tsay:empty{display:none}#tsay{flex-basis:100%}
 #cap a{color:inherit}
 @media(max-width:860px){#stage{height:auto;position:static;padding:16px}#frame{flex:none;height:62vh}}
 
@@ -73,7 +81,14 @@ label{font-weight:600}
 <main>
   <div id="stage">
     <div id="frame"><img id="pic" alt="" hidden><canvas id="cv" hidden></canvas><p id="msg" role="status">Finding you something to paint…</p></div>
-    <div id="cap"><p><strong id="todo"></strong><span id="name"></span></p><p id="credit"></p></div>
+    <div id="cap"><div><strong id="todo"></strong><p id="name"></p><p id="credit"></p></div><button id="repick" hidden>Pick another medium</button></div>
+    <div id="timer">
+      <output id="clock" aria-live="off">10:00</output>
+      <button id="start" class="go">Start</button><button id="reset">Reset</button>
+      <label for="len">Length</label>
+      <select id="len"><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="0">No limit</option></select>
+      <span id="tsay" role="status"></span>
+    </div>
   </div>
   <aside>
     <h1>Paint prompt</h1>
@@ -95,6 +110,7 @@ label{font-weight:600}
     </section>
     <section>
       <h2>Mediums on the table</h2>
+      <p class="hint">Add what you have. Each new image picks one for you.</p>
       <div id="meds"></div>
     </section>
     <section>
@@ -124,7 +140,7 @@ const MEDIUMS=[
 const PIGMENTS=[['Lemon yellow','Lemon','#f4e04d'],['Cadmium yellow','Yellow','#f7b718'],['Naples yellow','Cream','#f0d9a0'],['Yellow ochre','Ochre','#c98f2f'],['Raw sienna','Tan','#b5793a'],['Cadmium orange','Orange','#ee7624'],['Burnt sienna','Rust brown','#96482a'],['Cadmium red','Red','#d8301f'],['Alizarin crimson','Crimson','#8f1d35'],['Quinacridone rose','Rose pink','#cf3a73'],['Potter\'s pink','Dusty pink','#c79a94'],['Dioxazine violet','Violet','#4b2a72'],['Cobalt violet','Lilac','#9a6bb0'],['Ultramarine','Deep blue','#27389a'],['Cobalt blue','Blue','#2c62b5'],['Cerulean','Sky blue','#4c9fd0'],['Verditer blue','Slate blue','#6d90a0'],['Prussian blue','Navy','#12364f'],['Cobalt teal','Turquoise','#2fa9a3'],['Viridian','Emerald','#1c7a5c'],['Sap green','Leaf green','#54762a'],['Olive green','Olive','#7d7c36'],['Terre verte','Sage','#8ea081'],['Raw umber','Dark brown','#6b5137'],['Sepia','Brown black','#3b2c24'],['Payne\'s gray','Blue gray','#46535f'],['Davy\'s gray','Mid gray','#7f827c'],['Buff titanium','Light beige','#ddd2bd'],['Pale gray','Light gray','#c3c9cc'],['Ivory black','Black','#1d1c1c']];
 const WORDS='harbor orchid lighthouse fox teapot waterfall market owl bicycle pumpkin cottage mushroom horse lemon canyon tram poppy heron staircase windmill cactus sailboat bridge tulip frog violin alley glacier peacock bakery cat pear forest beach butterfly castle tomato cow island door'.split(' ');
 
-const S={meds:['watercolor'],pal:false,src:'image',n:4,prev:false,word:'',lib:'commons'};
+const S={meds:['watercolor','gouache','pencil','marker'],len:10,pal:false,src:'image',n:4,prev:false,word:'',lib:'commons'};
 try{Object.assign(S,JSON.parse(localStorage.paintPrompt||'{}'))}catch{}
 let key='';try{key=localStorage.paintPromptKey||''}catch{}
 const save=()=>{try{localStorage.paintPrompt=JSON.stringify(S)}catch{}};
@@ -210,12 +226,14 @@ async function newImage(){
   }
   if(!img)throw Error('img');
   if(me!==job)return;
-  if(cur)hist.push(cur);cur={...p,word,img,readable};show();
+  if(cur)hist.push(cur);cur={...p,word,img,readable,med:pickMed(cur?.med)};resetTimer();show();
  }catch(e){if(me!==job)return;$('frame').classList.remove('busy');
   await new Promise(k=>setTimeout(k,50));
   if(e.message==='key'){$('kf').hidden=false;$('kchg').hidden=true}
   say(e.message==='key'?'Unsplash didn’t accept that key. Check that you copied the Access Key, not the Secret Key.':e.message==='limit'?'Unsplash’s hourly limit is used up. Try again later, or switch to Wikimedia.':blocked||self!==top?'This preview blocks outside photos. Download the file, then open it in Chrome, Edge, Firefox or Safari.':e.message==='img'?'Found photos, but they wouldn’t load. Wait a few seconds and press New image.':e.message==='busy'?'The photo library is busy. Wait a few seconds and try again.':'Couldn’t reach '+(S.lib==='unsplash'?'api.unsplash.com':'commons.wikimedia.org')+'. Check your connection, and any ad or privacy blocker, then try again.')}
 }
+// one medium at random from the table, not the one just used if there's a choice
+const pickMed=last=>{const o=S.meds.length>1?S.meds.filter(m=>m!==last):S.meds;return o[Math.random()*o.length|0]};
 function show(){
  $('frame').classList.remove('busy');say('');
  $('pic').src=cur.img.src;$('pic').alt=cur.title;$('name').textContent=cur.title;
@@ -224,6 +242,28 @@ function show(){
  $('back').disabled=!hist.length;
  if(S.src==='image'||!colors.length)recolor();else render();
 }
+
+// --- timer: counts down, or up with no limit. Works from the clock, so a background tab stays right ---
+let since=0,spent=0,tick=0,ac;
+const used=()=>spent+(since?Date.now()-since:0);
+function draw(){
+ const total=S.len*60000,u=used(),t=S.len?Math.ceil(Math.max(0,total-u)/1000):Math.floor(u/1000),two=n=>String(n).padStart(2,'0');
+ const txt=(t>=3600?(t/3600|0)+':'+two((t/60|0)%60):two(t/60|0))+':'+two(t%60);
+ $('clock').textContent=txt;document.title=since?txt+' Paint prompt':'Paint prompt';
+ const done=S.len&&u>=total;
+ if(done&&since){spent=total;since=0;clearInterval(tick);chime();$('tsay').textContent='Time’s up. Brushes down.';document.title='Time’s up'}
+ $('timer').classList.toggle('done',!!done);$('start').textContent=since?'Stop':'Start';$('start').disabled=!!done;$('reset').disabled=!u;
+}
+function resetTimer(){since=spent=0;clearInterval(tick);$('tsay').textContent='';draw()}
+function chime(){try{[0,.35,.7].forEach((d,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+d;o.frequency.value=[660,660,880][i];g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.6)})}catch{}}
+$('start').onclick=()=>{
+ if(since){spent=used();since=0;clearInterval(tick)}
+ else{try{ac??=new AudioContext;ac.resume()}catch{}since=Date.now();tick=setInterval(draw,200)}
+ draw();
+};
+$('reset').onclick=resetTimer;
+$('len').value=S.len;$('len').onchange=e=>{S.len=+e.target.value;save();resetTimer()};
+draw();
 
 // --- palette ---
 function recolor(){
@@ -242,16 +282,16 @@ function paintPreview(){
   const s=set[b].c;d[i]=s[0];d[i+1]=s[1];d[i+2]=s[2]}
  x.putImageData(im,0,0);
 }
-const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
 function render(){
- const on=MEDIUMS.filter(m=>S.meds.includes(m.id)),names=on.map(m=>m.name.toLowerCase()),paint=!on.length||on.some(m=>m.paint);
+ if(cur&&!S.meds.includes(cur.med))cur.med=pickMed();
+ const med=MEDIUMS.find(m=>m.id===cur?.med),paint=!med||!!med.paint;$('repick').hidden=!cur||S.meds.length<2;
  document.querySelectorAll('.med').forEach(b=>{const p=S.meds.includes(b.dataset.m);b.setAttribute('aria-pressed',p);b.querySelector('i').textContent=p?'Added':'Add'});
- $('todo').textContent=!cur?'':on.length?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${list(names)}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
+ $('todo').textContent=!cur?'':med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
  $('pal').setAttribute('aria-checked',S.pal);$('pbody').hidden=!S.pal;$('prev').setAttribute('aria-checked',S.prev);
  $('src').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.src));
  $('n').textContent=S.n;$('less').disabled=S.n<=2;$('more').disabled=S.n>=6;$('reroll').hidden=S.src!=='random';
  $('colors').innerHTML=colors.map(c=>`<li><i style="background:${c.hex}"></i><span>${c.near?'Near ':''}${c.near?c.p[paint?0:1].replace(/^./,x=>paint?x:x.toLowerCase()):c.p[paint?0:1]}</span><code>${c.hex}</code></li>`).join('');
- $('white').textContent=cur&&!cur.readable&&S.src==='image'?'This photo’s colors can’t be read. Try another image, or Surprise me.':on.some(m=>m.white)?'Plus white gouache for lights and tints.':'Plus the bare paper for white.';
+ $('white').textContent=cur&&!cur.readable&&S.src==='image'?'This photo’s colors can’t be read. Try another image, or Surprise me.':med?.white?'Plus white gouache for lights and tints.':'Plus the bare paper for white.';
  paintPreview();
 }
 
@@ -263,7 +303,8 @@ $('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value
 $('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
 libUI();
 $('f').onsubmit=e=>{e.preventDefault();newImage()};
-$('back').onclick=()=>{job++;cur=hist.pop();show()};
+$('repick').onclick=()=>{cur.med=pickMed(cur.med);render()};
+$('back').onclick=()=>{job++;cur=hist.pop();resetTimer();show()};
 $('pal').onclick=()=>{S.pal=!S.pal;save();render()};
 $('prev').onclick=()=>{S.prev=!S.prev;save();render()};
 $('src').onclick=e=>{const s=e.target.dataset.s;if(s){S.src=s;save();recolor()}};
