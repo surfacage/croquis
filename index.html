@@ -66,6 +66,7 @@ label{font-weight:600}
 .seg{display:grid;grid-template-columns:1fr 1fr}
 .seg button{border-radius:0;padding:0 8px}
 .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1.5px}
+#lib{grid-template-columns:1fr 1fr 1.3fr}#lib button{font-size:15px;padding:0 4px}#lib button:nth-child(2){margin-left:-1.5px}
 .seg [aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #colors{list-style:none;margin:0;padding:0}
 #colors li{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;min-height:48px}
@@ -99,8 +100,9 @@ label{font-weight:600}
       <p class="hint">One word works best. Leave it empty for a complete surprise.</p>
     </form>
     <section>
-      <h2>Photos from</h2>
-      <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button></div>
+      <h2>Pictures from</h2>
+      <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button><button data-l="studies">Master studies</button></div>
+      <p class="hint" id="sthint" hidden>Public-domain paintings and drawings to copy. Type a subject, or an artist like Monet.</p>
       <form id="kf" hidden>
         <label for="key">Unsplash Access Key</label>
         <div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false"><button>Save</button></div>
@@ -140,6 +142,8 @@ const MEDIUMS=[
 const PIGMENTS=[['Lemon yellow','Lemon','#f4e04d'],['Cadmium yellow','Yellow','#f7b718'],['Naples yellow','Cream','#f0d9a0'],['Yellow ochre','Ochre','#c98f2f'],['Raw sienna','Tan','#b5793a'],['Cadmium orange','Orange','#ee7624'],['Burnt sienna','Rust brown','#96482a'],['Cadmium red','Red','#d8301f'],['Alizarin crimson','Crimson','#8f1d35'],['Quinacridone rose','Rose pink','#cf3a73'],['Potter\'s pink','Dusty pink','#c79a94'],['Dioxazine violet','Violet','#4b2a72'],['Cobalt violet','Lilac','#9a6bb0'],['Ultramarine','Deep blue','#27389a'],['Cobalt blue','Blue','#2c62b5'],['Cerulean','Sky blue','#4c9fd0'],['Verditer blue','Slate blue','#6d90a0'],['Prussian blue','Navy','#12364f'],['Cobalt teal','Turquoise','#2fa9a3'],['Viridian','Emerald','#1c7a5c'],['Sap green','Leaf green','#54762a'],['Olive green','Olive','#7d7c36'],['Terre verte','Sage','#8ea081'],['Raw umber','Dark brown','#6b5137'],['Sepia','Brown black','#3b2c24'],['Payne\'s gray','Blue gray','#46535f'],['Davy\'s gray','Mid gray','#7f827c'],['Buff titanium','Light beige','#ddd2bd'],['Pale gray','Light gray','#c3c9cc'],['Ivory black','Black','#1d1c1c']];
 const WORDS='harbor orchid lighthouse fox teapot waterfall market owl bicycle pumpkin cottage mushroom horse lemon canyon tram poppy heron staircase windmill cactus sailboat bridge tulip frog violin alley glacier peacock bakery cat pear forest beach butterfly castle tomato cow island door'.split(' ');
 
+const STUDY='harbor landscape garden river winter roses fruit portrait market sea cottage storm sunset haystack orchard mill bridge forest boat shepherd village meadow peonies interior kitchen reading dancer horses cow cathedral mountain beach autumn moonlight waterfall vase lemons window street self-portrait'.split(' ');
+
 const S={meds:['watercolor','gouache','pencil','marker'],len:10,pal:false,src:'image',n:4,prev:false,word:'',lib:'commons'};
 try{Object.assign(S,JSON.parse(localStorage.paintPrompt||'{}'))}catch{}
 let key='';try{key=localStorage.paintPromptKey||''}catch{}
@@ -176,19 +180,23 @@ function randomPalette(n){ // always a dark, a warm and a cool, so it can still 
  return out.slice(0,n).sort((a,b)=>b.lab[0]-a.lab[0]);
 }
 
-// --- pictures: Wikimedia Commons, reviewed "quality images" first ---
+// --- pictures ---
+// commons: Wikimedia photos, reviewed "quality images" first. studies: Wikimedia scans of public-domain artworks
 let blocked=false;addEventListener('securitypolicyviolation',e=>{if(/connect|img/.test(e.effectiveDirective))blocked=true});
 const pools={},hist=[];let cur=null,job=0,colors=[];
-const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().replace(/\s+/g,' ');
+const plain=h=>{const b=new DOMParser().parseFromString(h||'','text/html').body;b.querySelectorAll('[style*="none"],img,style').forEach(e=>e.remove());return b.textContent.trim().replace(/\s+/g,' ')};
+const STUDYQ='haswbstatement:P6243 haswbstatement:P6216=Q19652 painting ';
 async function search(word,quality){
+ const st=S.lib==='studies';
  const q=new URLSearchParams({action:'query',format:'json',formatversion:'2',origin:'*',generator:'search',gsrnamespace:'6',gsrlimit:'50',
-  gsrsearch:`filetype:bitmap ${quality?'haswbstatement:P6731=Q63348069 ':''}${word}`,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:'1280',iiextmetadatafilter:'Artist|LicenseShortName'});
+  gsrsearch:`filetype:bitmap ${st?STUDYQ:quality?'haswbstatement:P6731=Q63348069 ':''}${word}`,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:'1280',iiextmetadatafilter:'Artist|LicenseShortName|ObjectName|DateTimeOriginal'});
  const r=await fetch('https://commons.wikimedia.org/w/api.php?'+q);
  if(!r.ok)throw Error(r.status===429?'busy':'net');
  const j=await r.json();
  return(j.query?.pages||[]).filter(p=>p.imageinfo?.[0]?.thumburl&&/\.(jpe?g|png)$/i.test(p.title)).map(p=>{const i=p.imageinfo[0],r=i.width/i.height;
-  return{ratio:r,w:i.width,url:i.thumburl,page:i.descriptionurl,title:p.title.replace(/^File:|\.\w+$/g,'').replace(/_/g,' '),by:plain(i.extmetadata?.Artist?.value).slice(0,60),lic:plain(i.extmetadata?.LicenseShortName?.value)}})
-  .filter(p=>p.w>=800&&p.ratio>.45&&p.ratio<2.4);
+  const m=i.extmetadata||{},file=p.title.replace(/^File:|\.\w+$/g,'').replace(/_/g,' '),name=plain(m.ObjectName?.value),date=plain(m.DateTimeOriginal?.value);
+  return{lib:st?'studies':'commons',date:st&&date.length<30&&!/\d:\d/.test(date)?date:'',ratio:r,w:i.width,url:i.thumburl,page:i.descriptionurl,title:st&&name&&name.length<100?name:file,by:plain(i.extmetadata?.Artist?.value).slice(0,60),lic:plain(i.extmetadata?.LicenseShortName?.value)}})
+  .filter(p=>p.w>=800&&p.ratio>.45&&p.ratio<2.4&&(!st||/public domain|^cc0|^pd/i.test(p.lic)));
 }
 // Unsplash: one request brings 30 photos, so the hourly limit (50 for a new app) goes a long way
 async function unsplash(word){
@@ -213,13 +221,13 @@ const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 
 async function newImage(){
  if(S.lib==='unsplash'&&!key){$('kf').hidden=false;$('key').focus();if(!cur)say('Paste your Unsplash Access Key to start.');return}
- const me=++job,typed=$('word').value.trim(),word=typed||WORDS[Math.random()*WORDS.length|0];
+ const me=++job,typed=$('word').value.trim(),words=S.lib==='studies'?STUDY:WORDS,thing=S.lib==='studies'?'paintings':'photos',word=typed||words[Math.random()*words.length|0];
  S.word=typed;save();$('frame').classList.add('busy');say(typed?`Looking for “${typed}”…`:'Finding you something to paint…');
  try{
   let p,img,readable;
   for(let t=0;t<3&&!img;t++){ // a photo that won't load is skipped
    p=await next(word);if(me!==job)return;
-   if(!p&&!t){$('frame').classList.remove('busy');return say(`No photos found for “${word}”. Try a simpler word.`)}
+   if(!p&&!t){$('frame').classList.remove('busy');return say(`No ${thing} found for “${word}”. Try a simpler word.`)}
    if(!p)break;
    readable=true;
    try{img=await loadImg(p.url,true)}catch{readable=false;img=await loadImg(p.url).catch(()=>null)}
@@ -230,7 +238,7 @@ async function newImage(){
  }catch(e){if(me!==job)return;$('frame').classList.remove('busy');
   await new Promise(k=>setTimeout(k,50));
   if(e.message==='key'){$('kf').hidden=false;$('kchg').hidden=true}
-  say(e.message==='key'?'Unsplash didn’t accept that key. Check that you copied the Access Key, not the Secret Key.':e.message==='limit'?'Unsplash’s hourly limit is used up. Try again later, or switch to Wikimedia.':blocked||self!==top?'This preview blocks outside photos. Download the file, then open it in Chrome, Edge, Firefox or Safari.':e.message==='img'?'Found photos, but they wouldn’t load. Wait a few seconds and press New image.':e.message==='busy'?'The photo library is busy. Wait a few seconds and try again.':'Couldn’t reach '+(S.lib==='unsplash'?'api.unsplash.com':'commons.wikimedia.org')+'. Check your connection, and any ad or privacy blocker, then try again.')}
+  say(e.message==='key'?'Unsplash didn’t accept that key. Check that you copied the Access Key, not the Secret Key.':e.message==='limit'?'Unsplash’s hourly limit is used up. Try again later, or switch to Wikimedia.':blocked||self!==top?'This preview blocks outside photos. Download the file, then open it in Chrome, Edge, Firefox or Safari.':e.message==='img'?'Found '+thing+', but they wouldn’t load. Wait a few seconds and press New image.':e.message==='busy'?'The photo library is busy. Wait a few seconds and try again.':'Couldn’t reach '+(S.lib==='unsplash'?'api.unsplash.com':'commons.wikimedia.org')+'. Check your connection, and any ad or privacy blocker, then try again.')}
 }
 // one medium at random from the table, not the one just used if there's a choice
 const pickMed=last=>{const o=S.meds.length>1?S.meds.filter(m=>m!==last):S.meds;return o[Math.random()*o.length|0]};
@@ -238,7 +246,7 @@ function show(){
  $('frame').classList.remove('busy');say('');
  $('pic').src=cur.img.src;$('pic').alt=cur.title;$('name').textContent=cur.title;
  const A=(href,t)=>Object.assign(document.createElement('a'),{href,target:'_blank',rel:'noopener',textContent:t});
- $('credit').replaceChildren(...cur.lib==='unsplash'?['Photo by ',A(cur.byUrl,cur.by),' on ',A(cur.page,'Unsplash')]:[[cur.by&&'Photo: '+cur.by,cur.lic].filter(Boolean).join(', ')+' ',A(cur.page,'Photo page')]);
+ $('credit').replaceChildren(...cur.lib==='studies'?[[cur.by,cur.date].filter(Boolean).join(', ')+', public domain ',A(cur.page,'About this work')]:cur.lib==='unsplash'?['Photo by ',A(cur.byUrl,cur.by),' on ',A(cur.page,'Unsplash')]:[[cur.by&&'Photo: '+cur.by,cur.lic].filter(Boolean).join(', ')+' ',A(cur.page,'Photo page')]);
  $('back').disabled=!hist.length;
  if(S.src==='image'||!colors.length)recolor();else render();
 }
@@ -286,7 +294,7 @@ function render(){
  if(cur&&!S.meds.includes(cur.med))cur.med=pickMed();
  const med=MEDIUMS.find(m=>m.id===cur?.med),paint=!med||!!med.paint;$('repick').hidden=!cur||S.meds.length<2;
  document.querySelectorAll('.med').forEach(b=>{const p=S.meds.includes(b.dataset.m);b.setAttribute('aria-pressed',p);b.querySelector('i').textContent=p?'Added':'Add'});
- $('todo').textContent=!cur?'':med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
+ $('todo').textContent=!cur?'':cur.lib==='studies'?`Master study in ${med?med.name.toLowerCase():'any medium'}`:med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
  $('pal').setAttribute('aria-checked',S.pal);$('pbody').hidden=!S.pal;$('prev').setAttribute('aria-checked',S.prev);
  $('src').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.src));
  $('n').textContent=S.n;$('less').disabled=S.n<=2;$('more').disabled=S.n>=6;$('reroll').hidden=S.src!=='random';
@@ -297,7 +305,7 @@ function render(){
 
 $('meds').innerHTML=MEDIUMS.map(m=>`<button class="med" type="button" data-m="${m.id}"><svg viewBox="0 0 160 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${m.art}</svg><span>${m.name}<i></i></span></button>`).join('');
 $('meds').onclick=e=>{const m=e.target.closest('.med')?.dataset.m;if(!m)return;S.meds=S.meds.includes(m)?S.meds.filter(x=>x!==m):[...S.meds,m];save();render()};
-const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
+const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
 $('lib').onclick=e=>{const l=e.target.dataset.l;if(!l||l===S.lib)return;job++;$('frame').classList.remove('busy');if(cur)say('');S.lib=l;save();libUI();newImage()};
 $('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';try{key?localStorage.paintPromptKey=key:localStorage.removeItem('paintPromptKey')}catch{}libUI();if(key)newImage();else $('kmsg').textContent='Key removed. Paste a new one to use Unsplash.'};
 $('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
