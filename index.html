@@ -44,7 +44,7 @@ aside{background:var(--panel);padding:28px 24px;display:flex;flex-direction:colu
 section,form{display:grid;gap:12px}
 label{font-weight:600}
 #key{flex:1;height:44px;border:1.5px solid var(--soft);border-radius:6px;background:none;padding:0 12px}
-#word{width:100%;height:48px;border:1.5px solid var(--soft);border-radius:6px;background:none;padding:0 14px;font-size:18px}
+#word:disabled{opacity:.45}#word{width:100%;height:48px;border:1.5px solid var(--soft);border-radius:6px;background:none;padding:0 14px;font-size:18px}
 .row{display:flex;gap:8px;align-items:center}
 .go{background:var(--red);color:var(--onred);border-color:var(--red);flex:1;min-height:52px;font-size:18px}
 #back{min-height:52px}
@@ -67,7 +67,7 @@ label{font-weight:600}
 .seg{display:grid;grid-template-columns:1fr 1fr}
 .seg button{border-radius:0;padding:0 8px}
 .seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1.5px}
-#lib{grid-template-columns:1fr 1fr 1.3fr}#lib button{font-size:15px;padding:0 4px}#lib button:nth-child(2){margin-left:-1.5px}
+#lib{gap:8px}#lib button{border-radius:6px;margin:0}
 .seg [aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #colors{list-style:none;margin:0;padding:0}
 #colors li{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;min-height:48px}
@@ -98,12 +98,13 @@ label{font-weight:600}
       <label for="word">Give me a picture of</label>
       <input id="word" autocomplete="off" maxlength="40" placeholder="anything">
       <div class="row"><button class="go">New image</button><button type="button" id="back" disabled>Back</button></div>
-      <p class="hint">One word works best. Leave it empty for a complete surprise.</p>
+      <p class="hint" id="wordhint">One word works best. Leave it empty for a complete surprise.</p>
     </form>
     <section>
       <h2>Pictures from</h2>
-      <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button><button data-l="studies">Master studies</button></div>
+      <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button><button data-l="studies">Master studies</button><button data-l="anatomy">Anatomy</button></div>
       <p class="hint" id="sthint" hidden>Public-domain paintings and drawings to copy. Type a subject, or an artist like Monet.</p>
+      <p class="hint" id="anhint" hidden>Poses from your own anatomy folder, in random order.</p>
       <form id="kf" hidden>
         <label for="key">Unsplash Access Key</label>
         <div class="row"><input id="key" type="password" autocomplete="off" spellcheck="false"><button>Save</button></div>
@@ -207,10 +208,18 @@ async function unsplash(word){
  const utm='?utm_source=paint_prompt&utm_medium=referral',link=u=>/^https:\/\//.test(u)?u+utm:'https://unsplash.com/'+utm;
  return(await r.json()).filter(p=>p.urls?.raw).map(p=>({url:p.urls.raw+(p.urls.raw.includes('?')?'&':'?')+'w=1600&q=80&fm=jpg&fit=max',page:link(p.links?.html),title:p.alt_description||p.description||'',by:p.user?.name||'Unknown',byUrl:link(p.user?.links?.html),lib:'unsplash'}));
 }
+// Anatomy: every picture in this folder of the public repo. Listing it live means new uploads show up on their own
+const ANATOMY='https://api.github.com/repos/surfacage/croquis/contents/img/anatomy';
+async function anatomy(){
+ const r=await fetch(ANATOMY);
+ if(r.status===404)return[];
+ if(!r.ok)throw Error(r.status===403||r.status===429?'limit':'net');
+ return(await r.json()).filter(f=>f.type==='file'&&/\.(jpe?g|png|webp|gif|avif)$/i.test(f.name)).map(f=>({lib:'anatomy',url:f.download_url,title:f.name.replace(/\.\w+$/,'')}));
+}
 async function next(word){
  const k=S.lib+':'+word.toLowerCase();
  if(!pools[k]?.length){
-  let l=S.lib==='unsplash'?await unsplash(word):await search(word,true);
+  let l=S.lib==='anatomy'?await anatomy():S.lib==='unsplash'?await unsplash(word):await search(word,true);
   if(S.lib==='commons'&&l.length<8)l=l.concat((await search(word,false)).filter(a=>!l.some(b=>b.page===a.page)));
   for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}
   pools[k]=l;
@@ -222,13 +231,13 @@ const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 
 async function newImage(){
  if(S.lib==='unsplash'&&!key){$('kf').hidden=false;$('key').focus();if(!cur)say('Paste your Unsplash Access Key to start.');return}
- const me=++job,typed=$('word').value.trim(),words=S.lib==='studies'?STUDY:WORDS,thing=S.lib==='studies'?'paintings':'photos',word=typed||words[Math.random()*words.length|0];
- S.word=typed;save();$('frame').classList.add('busy');say(typed?`Looking for “${typed}”…`:'Finding you something to paint…');
+ const an=S.lib==='anatomy',me=++job,typed=an?'':$('word').value.trim(),words=S.lib==='studies'?STUDY:WORDS,thing=S.lib==='studies'?'paintings':'photos',word=an?'anatomy':typed||words[Math.random()*words.length|0];
+ if(!an)S.word=typed;save();$('frame').classList.add('busy');say(typed?`Looking for “${typed}”…`:'Finding you something to paint…');
  try{
   let p,img,readable;
   for(let t=0;t<3&&!img;t++){ // a photo that won't load is skipped
    p=await next(word);if(me!==job)return;
-   if(!p&&!t){$('frame').classList.remove('busy');return say(`No ${thing} found for “${word}”. Try a simpler word.`)}
+   if(!p&&!t){$('frame').classList.remove('busy');return say(an?'There are no anatomy pictures yet.':`No ${thing} found for “${word}”. Try a simpler word.`)}
    if(!p)break;
    readable=true;
    try{img=await loadImg(p.url,true)}catch{readable=false;img=await loadImg(p.url).catch(()=>null)}
@@ -238,6 +247,7 @@ async function newImage(){
   if(cur)hist.push(cur);cur={...p,word,img,readable,med:pickMed(cur?.med)};resetTimer();show();
  }catch(e){if(me!==job)return;$('frame').classList.remove('busy');
   await new Promise(k=>setTimeout(k,50));
+  if(an)return say(e.message==='limit'?'Too many requests for now. Try again later, or switch to another source.':e.message==='img'?'Found your anatomy pictures, but they wouldn’t load. Wait a few seconds and press New image.':'Couldn’t reach your anatomy pictures. Check your connection, and any ad or privacy blocker, then try again.');
   if(e.message==='key'){$('kf').hidden=false;$('kchg').hidden=true}
   say(e.message==='key'?'Unsplash didn’t accept that key. Check that you copied the Access Key, not the Secret Key.':e.message==='limit'?'Unsplash’s hourly limit is used up. Try again later, or switch to Wikimedia.':blocked||self!==top?'This preview blocks outside photos. Download the file, then open it in Chrome, Edge, Firefox or Safari.':e.message==='img'?'Found '+thing+', but they wouldn’t load. Wait a few seconds and press New image.':e.message==='busy'?'The photo library is busy. Wait a few seconds and try again.':'Couldn’t reach '+(S.lib==='unsplash'?'api.unsplash.com':'commons.wikimedia.org')+'. Check your connection, and any ad or privacy blocker, then try again.')}
 }
@@ -247,7 +257,7 @@ function show(){
  $('frame').classList.remove('busy');say('');
  $('pic').src=cur.img.src;$('pic').alt=cur.title;$('name').textContent=cur.title;
  const A=(href,t)=>Object.assign(document.createElement('a'),{href,target:'_blank',rel:'noopener',textContent:t});
- $('credit').replaceChildren(...cur.lib==='studies'?[[cur.by,cur.date].filter(Boolean).join(', ')+', public domain ',A(cur.page,'About this work')]:cur.lib==='unsplash'?['Photo by ',A(cur.byUrl,cur.by),' on ',A(cur.page,'Unsplash')]:[[cur.by&&'Photo: '+cur.by,cur.lic].filter(Boolean).join(', ')+' ',A(cur.page,'Photo page')]);
+ $('credit').replaceChildren(...cur.lib==='anatomy'?[]:cur.lib==='studies'?[[cur.by,cur.date].filter(Boolean).join(', ')+', public domain ',A(cur.page,'About this work')]:cur.lib==='unsplash'?['Photo by ',A(cur.byUrl,cur.by),' on ',A(cur.page,'Unsplash')]:[[cur.by&&'Photo: '+cur.by,cur.lic].filter(Boolean).join(', ')+' ',A(cur.page,'Photo page')]);
  $('back').disabled=!hist.length;
  if(S.src==='image'||!colors.length)recolor();else render();
 }
@@ -295,7 +305,7 @@ function render(){
  if(cur&&!S.meds.includes(cur.med))cur.med=pickMed();
  const med=MEDIUMS.find(m=>m.id===cur?.med),paint=!med||!!med.paint;$('repick').hidden=!cur||S.meds.length<2;
  document.querySelectorAll('.med').forEach(b=>{const p=S.meds.includes(b.dataset.m);b.setAttribute('aria-pressed',p);b.querySelector('i').textContent=p?'Added':'Add'});
- $('todo').textContent=!cur?'':cur.lib==='studies'?`Master study in ${med?med.name.toLowerCase():'any medium'}`:med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
+ $('todo').textContent=!cur?'':cur.lib==='studies'||cur.lib==='anatomy'?`${cur.lib==='anatomy'?'Anatomy':'Master'} study in ${med?med.name.toLowerCase():'any medium'}`:med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
  $('pal').setAttribute('aria-checked',S.pal);$('pbody').hidden=!S.pal;$('prev').setAttribute('aria-checked',S.prev);
  $('src').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.src));
  $('n').textContent=S.n;$('less').disabled=S.n<=2;$('more').disabled=S.n>=6;$('reroll').hidden=S.src!=='random';
@@ -306,7 +316,7 @@ function render(){
 
 $('meds').innerHTML=MEDIUMS.map(m=>`<button class="med" type="button" data-m="${m.id}"><svg viewBox="0 0 160 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${m.art}</svg><span>${m.name}<i></i></span></button>`).join('');
 $('meds').onclick=e=>{const m=e.target.closest('.med')?.dataset.m;if(!m)return;S.meds=S.meds.includes(m)?S.meds.filter(x=>x!==m):[...S.meds,m];save();render()};
-const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
+const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';const an=S.lib==='anatomy';$('anhint').hidden=!an;$('word').disabled=an;$('wordhint').hidden=an;$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
 $('lib').onclick=e=>{const l=e.target.dataset.l;if(!l||l===S.lib)return;job++;$('frame').classList.remove('busy');if(cur)say('');S.lib=l;save();libUI();newImage()};
 $('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';try{key?localStorage.paintPromptKey=key:localStorage.removeItem('paintPromptKey')}catch{}libUI();if(key)newImage();else $('kmsg').textContent='Key removed. Paste a new one to use Unsplash.'};
 $('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
