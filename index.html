@@ -112,7 +112,7 @@ label{font-weight:600}
       </form>
       <button id="kchg" hidden>Change or remove key</button>
     </section>
-    <section>
+    <section id="medsec">
       <h2>Mediums on the table</h2>
       <p class="hint">Add what you have. Each new image picks one for you.</p>
       <div id="meds"></div>
@@ -282,7 +282,7 @@ async function newImage(){
   }
   if(!img)throw Error('img');
   if(me!==job)return;
-  if(cur)hist.push(cur);cur={...p,word,img,readable,med:pickMed(cur?.med)};resetTimer();show();
+  if(cur)hist.push(cur);cur={...p,word,img,readable,med:an?null:pickMed(cur?.med)};resetTimer();show();
  }catch(e){if(me!==job)return;$('frame').classList.remove('busy');
   await new Promise(k=>setTimeout(k,50));
   if(an)return say(MSG[e.message]||MSG.net);
@@ -340,10 +340,10 @@ function paintPreview(){
  x.putImageData(im,0,0);
 }
 function render(){
- if(cur&&!S.meds.includes(cur.med))cur.med=pickMed();
- const med=MEDIUMS.find(m=>m.id===cur?.med),paint=!med||!!med.paint;$('repick').hidden=!cur||S.meds.length<2;
+ const an=cur?.lib==='anatomy';if(cur&&!an&&!S.meds.includes(cur.med))cur.med=pickMed();
+ const med=MEDIUMS.find(m=>m.id===cur?.med),paint=!med||!!med.paint;$('repick').hidden=!cur||an||S.meds.length<2;
  document.querySelectorAll('.med').forEach(b=>{const p=S.meds.includes(b.dataset.m);b.setAttribute('aria-pressed',p);b.querySelector('i').textContent=p?'Added':'Add'});
- $('todo').textContent=!cur?'':cur.lib==='studies'||cur.lib==='anatomy'?`${cur.lib==='anatomy'?'Anatomy':'Master'} study in ${med?med.name.toLowerCase():'any medium'}`:med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
+ $('todo').textContent=!cur?'':an?'Anatomy study':cur.lib==='studies'?`Master study in ${med?med.name.toLowerCase():'any medium'}`:med?`${cur.word[0].toUpperCase()+cur.word.slice(1)} in ${med.name.toLowerCase()}`:`${cur.word[0].toUpperCase()+cur.word.slice(1)}, any medium`;
  $('pal').setAttribute('aria-checked',S.pal);$('pbody').hidden=!S.pal;$('prev').setAttribute('aria-checked',S.prev);
  $('src').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.src));
  $('n').textContent=S.n;$('less').disabled=S.n<=2;$('more').disabled=S.n>=6;$('reroll').hidden=S.src!=='random';
@@ -354,7 +354,7 @@ function render(){
 
 $('meds').innerHTML=MEDIUMS.map(m=>`<button class="med" type="button" data-m="${m.id}"><svg viewBox="0 0 160 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${m.art}</svg><span>${m.name}<i></i></span></button>`).join('');
 $('meds').onclick=e=>{const m=e.target.closest('.med')?.dataset.m;if(!m)return;S.meds=S.meds.includes(m)?S.meds.filter(x=>x!==m):[...S.meds,m];save();render()};
-const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';const an=S.lib==='anatomy';$('word').disabled=an;$('wordhint').hidden=an;$('ms').hidden=!an||!MSID;$('ms').textContent=ms?'Sign out of Microsoft':'Sign in to Microsoft';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
+const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';const an=S.lib==='anatomy';$('word').disabled=an;$('wordhint').hidden=$('medsec').hidden=an;$('ms').hidden=!an||!MSID;$('ms').textContent=ms?'Sign out of Microsoft':'Sign in to Microsoft';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
 $('lib').onclick=e=>{const l=e.target.dataset.l;if(!l||l===S.lib)return;job++;$('frame').classList.remove('busy');if(cur)say('');S.lib=l;save();libUI();newImage()};
 $('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';try{key?localStorage.paintPromptKey=key:localStorage.removeItem('paintPromptKey')}catch{}libUI();if(key)newImage();else $('kmsg').textContent='Key removed. Paste a new one to use Unsplash.'};
 $('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
