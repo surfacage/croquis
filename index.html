@@ -104,7 +104,6 @@ label{font-weight:600}
       <h2>Pictures from</h2>
       <div class="seg" id="lib"><button data-l="unsplash">Unsplash</button><button data-l="commons">Wikimedia</button><button data-l="studies">Master studies</button><button data-l="anatomy">Anatomy</button></div>
       <p class="hint" id="sthint" hidden>Public-domain paintings and drawings to copy. Type a subject, or an artist like Monet.</p>
-      <p class="hint" id="anhint" hidden>Your own pictures, from Code/Croquis/img/anatomy in your OneDrive. Add more there and they show up here.</p>
       <button id="ms" hidden></button>
       <form id="kf" hidden>
         <label for="key">Unsplash Access Key</label>
@@ -250,7 +249,7 @@ async function anatomy(){
  }
  return l.filter(f=>f.file&&f['@microsoft.graph.downloadUrl']&&/\.(jpe?g|png|webp|gif|avif)$/i.test(f.name)).map(f=>({lib:'anatomy',url:f['@microsoft.graph.downloadUrl'],page:f.webUrl,title:f.name.replace(/\.\w+$/,'')}));
 }
-const MSG={auth:'Sign in to Microsoft to see your anatomy pictures.',folder:'There’s no '+FOLDER+' folder in the OneDrive you signed in to. If that’s the wrong account, sign out and use another.',busy:'OneDrive is busy. Wait a few seconds and try again.',img:'Found your pictures, but they wouldn’t load. Wait a few seconds and press New image.',net:'Couldn’t reach OneDrive. Check your connection, and any ad or privacy blocker, then try again.'};
+const MSG={auth:'Sign in to Microsoft to see your anatomy pictures.',folder:'There’s no anatomy folder in the OneDrive you signed in to. If that’s the wrong account, sign out and use another.',busy:'OneDrive is busy. Wait a few seconds and try again.',img:'Found your pictures, but they wouldn’t load. Wait a few seconds and press New image.',net:'Couldn’t reach OneDrive. Check your connection, and any ad or privacy blocker, then try again.'};
 async function next(word){
  const k=S.lib+':'+word.toLowerCase();
  if(S.lib==='anatomy'&&Date.now()-pools[k]?.at>18e5)delete pools[k]; // OneDrive's picture links stop working after about an hour
@@ -355,7 +354,7 @@ function render(){
 
 $('meds').innerHTML=MEDIUMS.map(m=>`<button class="med" type="button" data-m="${m.id}"><svg viewBox="0 0 160 58" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${m.art}</svg><span>${m.name}<i></i></span></button>`).join('');
 $('meds').onclick=e=>{const m=e.target.closest('.med')?.dataset.m;if(!m)return;S.meds=S.meds.includes(m)?S.meds.filter(x=>x!==m):[...S.meds,m];save();render()};
-const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';const an=S.lib==='anatomy';$('anhint').hidden=!an;$('word').disabled=an;$('wordhint').hidden=an;$('ms').hidden=!an||!MSID;$('ms').textContent=ms?'Sign out of Microsoft':'Sign in to Microsoft';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
+const libUI=()=>{$('lib').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.lib));$('sthint').hidden=S.lib!=='studies';const an=S.lib==='anatomy';$('word').disabled=an;$('wordhint').hidden=an;$('ms').hidden=!an||!MSID;$('ms').textContent=ms?'Sign out of Microsoft':'Sign in to Microsoft';$('kf').hidden=S.lib!=='unsplash'||!!key;$('kchg').hidden=S.lib!=='unsplash'||!key};
 $('lib').onclick=e=>{const l=e.target.dataset.l;if(!l||l===S.lib)return;job++;$('frame').classList.remove('busy');if(cur)say('');S.lib=l;save();libUI();newImage()};
 $('kf').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();$('key').value='';try{key?localStorage.paintPromptKey=key:localStorage.removeItem('paintPromptKey')}catch{}libUI();if(key)newImage();else $('kmsg').textContent='Key removed. Paste a new one to use Unsplash.'};
 $('kchg').onclick=()=>{$('kf').hidden=false;$('kchg').hidden=true;$('kmsg').textContent='Paste a new Access Key, or save an empty box to remove the old one.';$('key').focus()};
