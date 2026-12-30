@@ -211,7 +211,7 @@ async function unsplash(word){
 }
 // Anatomy: the owner's OneDrive folder, read live after a Microsoft sign-in (auth code + PKCE, read-only).
 // MSID is the app registration's client ID. It is public by design; there is no secret.
-const MSID='',HOME='https://tools.surfacage.net/croquis/',FOLDER='Code/Croquis/img/anatomy',SCOPE='https://graph.microsoft.com/Files.Read offline_access',LOGIN='https://login.microsoftonline.com/consumers/oauth2/v2.0/';
+const MSID='d38d77d6-89ac-4525-a733-3e64e46680c3',HOME='https://tools.surfacage.net/croquis/',FOLDER='Code/Croquis/img/anatomy',SCOPE='https://graph.microsoft.com/Files.Read offline_access',LOGIN='https://login.microsoftonline.com/consumers/oauth2/v2.0/';
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage[k]||'null');v===null?localStorage.removeItem(k):localStorage[k]=JSON.stringify(v)}catch{return null}};
 let ms=store('paintPromptMs'),msNote='';
 const setMs=v=>{ms=v;store('paintPromptMs',v);libUI()};
